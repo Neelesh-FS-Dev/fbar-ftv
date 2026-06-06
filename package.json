@@ -1,0 +1,20 @@
+{
+  "name": "fbar-ftv",
+  "version": "0.1.0",
+  "private": true,
+  "description": "F Bar by FTV Pune — full-stack web application (monorepo)",
+  "scripts": {
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "dev": "concurrently -n api,web -c magenta,cyan \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "npm run dev --prefix server",
+    "dev:web": "npm run dev --prefix client",
+    "build": "npm run build --prefix server && npm run build --prefix client",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:setup": "npm run prisma:push --prefix server && npm run seed --prefix server",
+    "seed": "npm run seed --prefix server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

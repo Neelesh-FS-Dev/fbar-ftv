@@ -1,0 +1,551 @@
+// F Bar by FTV Pune — Prisma schema
+// Run: npx prisma migrate dev   (or)   npx prisma db push
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =========================================================
+// ENUMS
+// =========================================================
+enum Role {
+  GUEST
+  CUSTOMER
+  WAITER
+  BARTENDER
+  BOUNCER
+  MANAGER
+  ADMIN
+}
+
+enum LoyaltyTier {
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+}
+
+enum EventCategory {
+  DJ_NIGHT
+  LADIES_NIGHT
+  THEME_PARTY
+  LIVE_MUSIC
+  SPECIAL
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum TicketTierType {
+  GENERAL
+  COUPLE
+  STAG
+  VIP_TABLE
+  LADIES_FREE
+  EARLY_BIRD
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  REFUNDED
+}
+
+enum TicketStatus {
+  VALID
+  USED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  CREATED
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentProvider {
+  RAZORPAY
+  CASH
+  TAB
+  COINS
+  MOCK
+}
+
+enum PaymentPurpose {
+  EVENT_TICKET
+  RESERVATION_DEPOSIT
+  ORDER
+}
+
+enum TableZone {
+  MAIN_FLOOR
+  TERRACE
+  BAR_SIDE
+  STAGE_VIEW
+}
+
+enum TableType {
+  REGULAR
+  BAR_SEATING
+  TERRACE
+  VIP
+}
+
+enum TableStatus {
+  FREE
+  OCCUPIED
+  RESERVED
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum Occasion {
+  BIRTHDAY
+  ANNIVERSARY
+  CORPORATE
+  DATE_NIGHT
+  BACHELOR
+  CASUAL
+}
+
+enum OrderStatus {
+  RECEIVED
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}
+
+enum OrderPaymentMethod {
+  RAZORPAY
+  CASH
+  TAB
+}
+
+enum RequestType {
+  CALL_WAITER
+  REQUEST_BILL
+  SHISHA_REFILL
+  WATER_REFILL
+  MUSIC_REQUEST
+  CUSTOM
+}
+
+enum RequestStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum LoyaltyReason {
+  SIGNUP
+  EARN_SPEND
+  EARN_EVENT
+  REDEEM
+  REFERRAL
+  BIRTHDAY
+  ADJUSTMENT
+}
+
+// =========================================================
+// USERS / AUTH / LOYALTY
+// =========================================================
+model User {
+  id            String      @id @default(cuid())
+  phone         String      @unique
+  name          String?
+  email         String?
+  role          Role        @default(CUSTOMER)
+  dateOfBirth   DateTime?
+  // Loyalty
+  coins         Int         @default(0)
+  lifetimeCoins Int         @default(0)
+  tier          LoyaltyTier @default(BRONZE)
+  referralCode  String      @unique @default(cuid())
+  referredById  String?
+  referredBy    User?       @relation("Referrals", fields: [referredById], references: [id])
+  referrals     User[]      @relation("Referrals")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  eventBookings  EventBooking[]
+  reservations   Reservation[]
+  orders         Order[]
+  loyaltyTxns    LoyaltyTransaction[]
+  payments       Payment[]
+  tickets        Ticket[]
+  requests       TableRequest[]
+  assignedTables Table[]              @relation("WaiterTables")
+
+  @@index([role])
+  @@index([tier])
+}
+
+model LoyaltyTransaction {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id])
+  amount    Int // positive = earned, negative = redeemed
+  reason    LoyaltyReason
+  note      String?
+  createdAt DateTime      @default(now())
+
+  @@index([userId])
+}
+
+// =========================================================
+// EVENTS / TICKETS
+// =========================================================
+model Event {
+  id              String        @id @default(cuid())
+  name            String
+  slug            String        @unique
+  description     String?
+  category        EventCategory @default(DJ_NIGHT)
+  status          EventStatus   @default(DRAFT)
+  flyerUrl        String?
+  videoUrl        String?
+  galleryUrls     String[]      @default([])
+  startsAt        DateTime
+  doorsOpenAt     DateTime?
+  endsAt          DateTime?
+  // Performer
+  performerName   String?
+  performerBio    String?
+  performerPhoto  String?
+  performerSocial Json? // { instagram, soundcloud, ... }
+  // Rules
+  dressCode       String?
+  dressCodeStrict Boolean       @default(false)
+  ageRestriction  Int           @default(21)
+  ladiesFreeBefore DateTime?
+  featured        Boolean       @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tiers    TicketTier[]
+  bookings EventBooking[]
+  tickets  Ticket[]
+
+  @@index([status])
+  @@index([startsAt])
+  @@index([featured])
+}
+
+model TicketTier {
+  id          String         @id @default(cuid())
+  eventId     String
+  event       Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name        String
+  type        TicketTierType @default(GENERAL)
+  price       Int // in INR (whole rupees)
+  quantity    Int
+  sold        Int            @default(0)
+  inclusions  String[]       @default([]) // e.g. ["1 drink"]
+  minSpend    Int? // for VIP tables
+  drinksCount Int            @default(0)
+  // Early bird
+  isEarlyBird Boolean        @default(false)
+  earlyBirdEndsAt DateTime?
+  // VIP
+  tableZone   TableZone?
+  sortOrder   Int            @default(0)
+
+  createdAt DateTime @default(now())
+
+  tickets Ticket[]
+
+  @@index([eventId])
+}
+
+model EventBooking {
+  id            String        @id @default(cuid())
+  reference     String        @unique // human readable, e.g. FB-7K3Q9
+  eventId       String
+  event         Event         @relation(fields: [eventId], references: [id])
+  userId        String?
+  user          User?         @relation(fields: [userId], references: [id])
+  // Guest checkout fields (when no user)
+  guestName     String
+  guestPhone    String
+  guestEmail    String?
+  specialRequest String?
+  guestList     String[]      @default([])
+  status        BookingStatus @default(PENDING)
+  // Money (whole rupees)
+  subtotal      Int
+  discount      Int           @default(0)
+  coinsRedeemed Int           @default(0)
+  promoCode     String?
+  total         Int
+  coinsEarned   Int           @default(0)
+  // VIP table assignment
+  tableId       String?
+  table         Table?        @relation(fields: [tableId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tickets  Ticket[]
+  payments Payment[]
+
+  @@index([eventId])
+  @@index([userId])
+  @@index([status])
+}
+
+model Ticket {
+  id           String       @id @default(cuid())
+  code         String       @unique // signed JWT payload reference / nanoid
+  bookingId    String
+  booking      EventBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  eventId      String
+  event        Event        @relation(fields: [eventId], references: [id])
+  tierId       String
+  tier         TicketTier   @relation(fields: [tierId], references: [id])
+  userId       String?
+  user         User?        @relation(fields: [userId], references: [id])
+  guestName    String
+  status       TicketStatus @default(VALID)
+  inclusions   String[]     @default([])
+  checkedInAt  DateTime?
+  checkedInBy  String?
+
+  createdAt DateTime @default(now())
+
+  @@index([bookingId])
+  @@index([eventId])
+  @@index([status])
+}
+
+model PromoCode {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  description   String?
+  percentOff    Int? // 0-100
+  amountOff     Int? // flat INR
+  maxUses       Int?
+  uses          Int      @default(0)
+  minOrder      Int      @default(0)
+  active        Boolean  @default(true)
+  expiresAt     DateTime?
+  createdAt     DateTime @default(now())
+}
+
+// =========================================================
+// MENU
+// =========================================================
+model MenuCategory {
+  id        String     @id @default(cuid())
+  name      String
+  slug      String     @unique
+  icon      String?
+  sortOrder Int        @default(0)
+  active    Boolean    @default(true)
+  items     MenuItem[]
+  createdAt DateTime   @default(now())
+}
+
+model MenuItem {
+  id             String       @id @default(cuid())
+  categoryId     String
+  category       MenuCategory @relation(fields: [categoryId], references: [id])
+  name           String
+  description    String?
+  price          Int
+  photoUrl       String?
+  isVeg          Boolean      @default(false)
+  alcoholPercent Float?
+  isBestseller   Boolean      @default(false)
+  isSpecial      Boolean      @default(false) // "specials tonight"
+  available      Boolean      @default(true)
+  happyHourPrice Int?
+  sortOrder      Int          @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orderItems OrderItem[]
+
+  @@index([categoryId])
+}
+
+// =========================================================
+// TABLES / RESERVATIONS / IN-VENUE
+// =========================================================
+model Table {
+  id         String      @id @default(cuid())
+  number     String      @unique // table label / number
+  qrCode     String      @unique @default(cuid()) // token embedded in QR
+  type       TableType   @default(REGULAR)
+  zone       TableZone   @default(MAIN_FLOOR)
+  capacity   Int         @default(4)
+  status     TableStatus @default(FREE)
+  // floor map editor positions
+  posX       Float       @default(0)
+  posY       Float       @default(0)
+  minSpend   Int?
+
+  waiterId   String?
+  waiter     User?       @relation("WaiterTables", fields: [waiterId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  reservations  Reservation[]
+  orders        Order[]
+  requests      TableRequest[]
+  eventBookings EventBooking[]
+}
+
+model Reservation {
+  id             String            @id @default(cuid())
+  reference      String            @unique
+  userId         String?
+  user           User?             @relation(fields: [userId], references: [id])
+  guestName      String
+  guestPhone     String
+  guestEmail     String?
+  date           DateTime // date of booking
+  timeSlot       String // "21:00"
+  partySize      Int
+  occasion       Occasion          @default(CASUAL)
+  tableType      TableType         @default(REGULAR)
+  tableId        String?
+  table          Table?            @relation(fields: [tableId], references: [id])
+  specialRequest String?
+  addOns         String[]          @default([]) // cake, decoration, balloons
+  status         ReservationStatus @default(PENDING)
+  depositAmount  Int               @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  payments Payment[]
+
+  @@index([date])
+  @@index([status])
+}
+
+model Order {
+  id          String             @id @default(cuid())
+  tableId     String
+  table       Table              @relation(fields: [tableId], references: [id])
+  userId      String?
+  user        User?              @relation(fields: [userId], references: [id])
+  status      OrderStatus        @default(RECEIVED)
+  paymentMethod OrderPaymentMethod @default(TAB)
+  subtotal    Int                @default(0)
+  discount    Int                @default(0)
+  total       Int                @default(0)
+  splitCount  Int                @default(1)
+  paid        Boolean            @default(false)
+  note        String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items    OrderItem[]
+  payments Payment[]
+
+  @@index([tableId])
+  @@index([status])
+}
+
+model OrderItem {
+  id           String   @id @default(cuid())
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId   String
+  menuItem     MenuItem @relation(fields: [menuItemId], references: [id])
+  name         String // snapshot
+  price        Int // snapshot (unit)
+  quantity     Int      @default(1)
+  instructions String?
+
+  @@index([orderId])
+}
+
+model TableRequest {
+  id        String        @id @default(cuid())
+  tableId   String
+  table     Table         @relation(fields: [tableId], references: [id])
+  userId    String?
+  user      User?         @relation(fields: [userId], references: [id])
+  type      RequestType
+  message   String?
+  status    RequestStatus @default(NEW)
+  resolvedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([tableId])
+  @@index([status])
+}
+
+// =========================================================
+// PAYMENTS
+// =========================================================
+model Payment {
+  id                String          @id @default(cuid())
+  provider          PaymentProvider @default(RAZORPAY)
+  purpose           PaymentPurpose
+  status            PaymentStatus   @default(CREATED)
+  amount            Int // INR whole rupees
+  currency          String          @default("INR")
+  providerOrderId   String? // razorpay order id
+  providerPaymentId String?
+  providerSignature String?
+  refundId          String?
+  notes             Json?
+
+  userId         String?
+  user           User?         @relation(fields: [userId], references: [id])
+  eventBookingId String?
+  eventBooking   EventBooking? @relation(fields: [eventBookingId], references: [id])
+  reservationId  String?
+  reservation    Reservation?  @relation(fields: [reservationId], references: [id])
+  orderId        String?
+  order          Order?        @relation(fields: [orderId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([providerOrderId])
+}
+
+// =========================================================
+// VENUE SETTINGS / ENTERTAINMENT
+// =========================================================
+model Setting {
+  key   String @id
+  value Json
+}
+
+model MusicRequest {
+  id        String   @id @default(cuid())
+  tableId   String?
+  songName  String
+  by        String?
+  createdAt DateTime @default(now())
+}

@@ -1,0 +1,68 @@
+/* ===== Fonts (must precede other rules) ===== */
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700;800;900&family=Inter:wght@300;400;500;600;700&display=swap');
+@import 'tailwindcss';
+
+/* ===== Design tokens (dark luxury) ===== */
+@theme {
+  --color-ink: #0a0a0a;
+  --color-ink-soft: #111111;
+  --color-ink-card: #161616;
+  --color-blood: #8b0000;
+  --color-blood-light: #b71c1c;
+  --color-gold: #c8a96e;
+  --color-gold-light: #e3c98f;
+  --color-gold-dark: #9c814f;
+
+  --font-display: 'Playfair Display', serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    background-color: var(--color-ink);
+    color: #ececec;
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+  ::selection {
+    background: var(--color-gold);
+    color: #000;
+  }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #0a0a0a; }
+  ::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--color-gold-dark); }
+}
+
+@layer components {
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#c8a96e] to-[#9c814f]
+           px-6 py-3 font-semibold text-black transition-all hover:shadow-[0_0_25px_-5px_#c8a96e] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-[#c8a96e]/40 px-6 py-3
+           font-medium text-[#c8a96e] transition-all hover:bg-[#c8a96e]/10 active:scale-95;
+  }
+  .card {
+    @apply rounded-2xl border border-white/5 bg-[#161616] shadow-xl;
+  }
+  .input {
+    @apply w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-white placeholder-white/30
+           outline-none transition focus:border-[#c8a96e]/60 focus:ring-1 focus:ring-[#c8a96e]/40;
+  }
+  .chip {
+    @apply rounded-full border border-white/10 px-3 py-1 text-xs font-medium;
+  }
+  .gold-text {
+    @apply bg-gradient-to-r from-[#e3c98f] to-[#c8a96e] bg-clip-text text-transparent;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
